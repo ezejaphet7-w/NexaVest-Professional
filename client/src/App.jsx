@@ -1,7 +1,7 @@
-﻿
+
 import React, { useEffect, useState, useRef } from 'react';
 
-const API = 'https://gentle-suns-argue.loca.lt/api';
+const API = 'https://nexavest-api.onrender.com/api';
 
 async function request(path, options = {}) {
   const token = sessionStorage.getItem('nexavest_token');
