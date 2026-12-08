@@ -1,4 +1,4 @@
-﻿
+
 require('dotenv').config();
 
 const express = require('express');
@@ -72,46 +72,46 @@ function normalizeAsset(value) {
 }
 
 // CREATE INITIAL ADMIN ACCOUNT
-function seedAdmin() {
-  const username = process.env.ADMIN_USERNAME || 'Admin@1';
-  const password = process.env.ADMIN_PASSWORD || 'Admin@2026';
+// An administrator is created only when secure credentials are explicitly set.
+function seedAdmin(done) {
+  const username = String(process.env.ADMIN_USERNAME || '').trim();
+  const password = String(process.env.ADMIN_PASSWORD || '');
+  const email = String(process.env.ADMIN_EMAIL || 'admin@nexavest.local').trim().toLowerCase();
+
+  if (!username || password.length < 16) {
+    console.log('Admin seeding skipped: set ADMIN_USERNAME and an ADMIN_PASSWORD of at least 16 characters if a new admin must be created.');
+    return done();
+  }
 
   db.get(
-    'SELECT id FROM users WHERE username=? COLLATE NOCASE',
+    'SELECT id FROM users WHERE username = ? COLLATE NOCASE',
     [username],
     async (err, row) => {
       if (err) {
         console.error('Admin setup failed:', err.message);
-        return;
+        return done(err);
       }
-
-      if (row) return;
+      if (row) return done();
 
       try {
         const hash = await bcrypt.hash(password, 12);
-
         db.run(
           `INSERT INTO users
-          (first_name,last_name,username,email,password,role)
-          VALUES (?,?,?,?,?,?)`,
-          [
-            'NexaVest',
-            'Administrator',
-            username,
-            'admin@nexavest.local',
-            hash,
-            'admin'
-          ],
-          function(error) {
-            if (error) {
-              console.error('Admin setup failed:', error.message);
-            } else {
-              console.log('Initial administrator account created.');
+           (first_name, last_name, username, email, password, role)
+           VALUES (?, ?, ?, ?, ?, ?)`,
+          ['NexaVest', 'Administrator', username, email, hash, 'admin'],
+          function(insertError) {
+            if (insertError) {
+              console.error('Admin setup failed:', insertError.message);
+              return done(insertError);
             }
+            console.log('Initial administrator account created.');
+            done();
           }
         );
       } catch (error) {
         console.error('Admin setup failed:', error.message);
+        done(error);
       }
     }
   );
@@ -1204,10 +1204,19 @@ app.use((err, req, res, next) => {
   });
 });
 
-// START SERVER
-app.listen(PORT, () => {
-  console.log('NexaVest API listening on port ' + PORT);
-  seedAdmin();
+// START SERVER ONLY AFTER POSTGRESQL SCHEMA IS READY
+db.ready.then(() => {
+  seedAdmin((seedError) => {
+    if (seedError) {
+      console.error('Administrator setup warning:', seedError.message);
+    }
+    app.listen(PORT, () => {
+      console.log('NexaVest API listening on port ' + PORT);
+    });
+  });
+}).catch((error) => {
+  console.error('NexaVest database initialization failed:', error.message);
+  process.exit(1);
 });
 
 
