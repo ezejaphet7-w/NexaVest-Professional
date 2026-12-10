@@ -1,7 +1,7 @@
 
 import React, { useEffect, useState, useRef } from 'react';
 
-const API = 'https://nexavest-api.onrender.com/api';
+const API = (window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1') ? 'http://localhost:5000/api' : 'https://nexavest-api.onrender.com/api';
 
 async function request(path, options = {}) {
   const token = sessionStorage.getItem('nexavest_token');
@@ -3098,6 +3098,57 @@ export default function App() {
     setUser(null);
     setActiveState('overview');
   }
+  // Automatically sign out after 30 minutes without user activity.
+  useEffect(() => {
+    if (!user) return;
+
+    const INACTIVITY_LIMIT = 30 * 60 * 1000;
+    let inactivityTimer;
+
+    function logoutAfterInactivity() {
+      sessionStorage.removeItem('nexavest_token');
+      sessionStorage.removeItem('nexavest_user');
+      sessionStorage.removeItem('nexavest_active_page');
+
+      setUser(null);
+      setActiveState('overview');
+    }
+
+    function resetInactivityTimer() {
+      clearTimeout(inactivityTimer);
+      inactivityTimer = setTimeout(
+        logoutAfterInactivity,
+        INACTIVITY_LIMIT
+      );
+    }
+
+    const activityEvents = [
+      'mousemove',
+      'mousedown',
+      'keydown',
+      'scroll',
+      'touchstart',
+      'click',
+      'pointerdown'
+    ];
+
+    activityEvents.forEach(event => {
+      window.addEventListener(event, resetInactivityTimer, {
+        passive: true
+      });
+    });
+
+    resetInactivityTimer();
+
+    return () => {
+      clearTimeout(inactivityTimer);
+
+      activityEvents.forEach(event => {
+        window.removeEventListener(event, resetInactivityTimer);
+      });
+    };
+  }, [user]);
+
   if (checking) {
     return (
       <div className="loading-screen">
